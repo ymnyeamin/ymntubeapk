@@ -159,9 +159,10 @@ public class MainActivity extends AppCompatActivity {
                                                   @NonNull final Fragment fragment) {
                         super.onFragmentResumed(fm, fragment);
                         if (miniMode && fragment.getId() == R.id.fragment_holder) {
-                            // FragmentContainerView may be reordered while a page is attached.
-                            // Re-apply z-order after its view has completed the navigation transition.
-                            mainBinding.getRoot().post(MainActivity.this::keepMiniPlayerOverlayOnTop);
+                            // FragmentContainerView may be reordered during page attachment.
+                            // Restore z-order after its view completes the navigation transition.
+                            mainBinding.getRoot()
+                                    .post(MainActivity.this::keepMiniPlayerOverlayOnTop);
                         }
                     }
                 }, false);
