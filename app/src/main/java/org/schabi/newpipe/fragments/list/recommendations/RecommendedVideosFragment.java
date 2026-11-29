@@ -72,10 +72,10 @@ public class RecommendedVideosFragment extends BaseListInfoFragment<InfoItem, Ho
     private static final int TOP_TOPICS = 2;
     private static final int TOP_CHANNELS = 2;
     private static final int MAX_EMPTY_PAGE_RETRIES = 5;
-    private static final long MAX_SHORT_DURATION_SECONDS = 60;
     private static final String HOME_PAGE_MARKER = "home-feed";
     private static final List<String> VIDEO_FILTER = List.of("videos");
     private static final String[] DEFAULT_TOPICS = {"music", "gaming", "news", "technology"};
+    private boolean personalizationDeferred;
 
     /** One category chip of the row on top of the home feed. */
     private static final class Chip {
@@ -343,6 +343,7 @@ public class RecommendedVideosFragment extends BaseListInfoFragment<InfoItem, Ho
         feedSources.clear();
         shownUrls.clear();
         watchedUrls.clear();
+        personalizationDeferred = false;
 
         final Chip chip = CHIPS.get(Math.max(0, Math.min(selectedChipIndex, CHIPS.size() - 1)));
         if (chip.trending) {
@@ -354,20 +355,33 @@ public class RecommendedVideosFragment extends BaseListInfoFragment<InfoItem, Ho
             return fetchFirstPage().map(this::toHomeInfo);
         }
 
-        return loadProfile().flatMap(profile -> {
-            addPersonalizedSources(profile);
-            return fetchFirstPage();
-        }).map(this::toHomeInfo);
+        feedSources.add(FeedSource.trending());
+        personalizationDeferred = true;
+        return fetchFirstPage().map(this::toHomeInfo);
     }
 
     @Override
     protected Single<ListExtractor.InfoItemsPage<InfoItem>> loadMoreItemsLogic() {
+        if (personalizationDeferred) {
+            personalizationDeferred = false;
+            return loadProfile().flatMap(profile -> {
+                final int firstAddedSource = feedSources.size();
+                addPersonalizedSources(profile);
+                final List<FeedSource> addedSources = new ArrayList<>(
+                        feedSources.subList(firstAddedSource, feedSources.size()));
+                return fetchFirstPage(addedSources).map(items ->
+                        new ListExtractor.InfoItemsPage<>(items,
+                                anySourceHasMore() ? new Page(HOME_PAGE_MARKER) : null,
+                                Collections.<Throwable>emptyList()));
+            });
+        }
         return fetchMorePage(0);
     }
 
     private HomeFeedInfo toHomeInfo(final List<InfoItem> items) {
         return new HomeFeedInfo(serviceId, getString(R.string.tab_for_you), items,
-                anySourceHasMore() ? new Page(HOME_PAGE_MARKER) : null);
+                personalizationDeferred || anySourceHasMore()
+                        ? new Page(HOME_PAGE_MARKER) : null);
     }
 
     private boolean anySourceHasMore() {
@@ -380,8 +394,12 @@ public class RecommendedVideosFragment extends BaseListInfoFragment<InfoItem, Ho
     }
 
     private Single<List<InfoItem>> fetchFirstPage() {
+        return fetchFirstPage(feedSources);
+    }
+
+    private Single<List<InfoItem>> fetchFirstPage(final List<FeedSource> sources) {
         final List<Single<List<InfoItem>>> loads = new ArrayList<>();
-        for (final FeedSource source : feedSources) {
+        for (final FeedSource source : sources) {
             loads.add(fetchFirst(source).subscribeOn(Schedulers.io()));
         }
         return Single.zip(loads, this::mergeBatches);
@@ -507,7 +525,7 @@ public class RecommendedVideosFragment extends BaseListInfoFragment<InfoItem, Ho
             return false;
         }
         final StreamInfoItem stream = (StreamInfoItem) item;
-        if (stream.getDuration() > 0 && stream.getDuration() <= MAX_SHORT_DURATION_SECONDS) {
+        if (stream.isShortFormContent()) {
             return false;
         }
         return !watchedUrls.contains(stream.getUrl());
@@ -529,7 +547,16 @@ public class RecommendedVideosFragment extends BaseListInfoFragment<InfoItem, Ho
         for (final String channel : profile.topChannels) {
             feedSources.add(FeedSource.search(channel));
         }
-        feedSources.add(FeedSource.trending());
+        boolean hasTrendingSource = false;
+        for (final FeedSource source : feedSources) {
+            if (source.trending) {
+                hasTrendingSource = true;
+                break;
+            }
+        }
+        if (!hasTrendingSource) {
+            feedSources.add(FeedSource.trending());
+        }
 
         if (profile.topTopics.isEmpty() && profile.relatedBatches.isEmpty()) {
             // Nothing is known about the user yet
