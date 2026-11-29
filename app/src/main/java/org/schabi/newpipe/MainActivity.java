@@ -425,13 +425,6 @@ public class MainActivity extends AppCompatActivity {
         mainBinding.mainBottomNavigation.bringToFront();
     }
 
-    private final Runnable restoreMiniPlayerOverlay = () -> {
-        if (miniMode) {
-            keepMiniPlayerOverlayOnTop();
-            placeMiniPlayer();
-        }
-    };
-
     private void scheduleMiniPlayerOverlayRestore() {
         if (!miniMode || mainBinding == null) {
             return;
@@ -520,6 +513,12 @@ public class MainActivity extends AppCompatActivity {
     // ---- Player page chrome and the in-app floating mini player ----
 
     private boolean miniMode;
+    private final Runnable restoreMiniPlayerOverlay = () -> {
+        if (miniMode) {
+            keepMiniPlayerOverlayOnTop();
+            placeMiniPlayer();
+        }
+    };
     private boolean inPictureInPicture;
     private Drawable miniPlayerOriginalHolderBackground;
     private boolean miniPlayerHolderBackgroundSaved;
