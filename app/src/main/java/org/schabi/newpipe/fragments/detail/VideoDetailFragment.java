@@ -2676,19 +2676,6 @@ public final class VideoDetailFragment
         bottomSheetCallback = new BottomSheetBehavior.BottomSheetCallback() {
             @Override
             public void onStateChanged(@NonNull final View bottomSheet, final int newState) {
-                // Leaving the expanded player by dragging/collapsing must behave exactly like
-                // pressing Back, including when playback is paused.
-                final boolean leavingExpandedPlayer =
-                        bottomSheetState == BottomSheetBehavior.STATE_EXPANDED
-                                && newState == BottomSheetBehavior.STATE_COLLAPSED;
-                if (leavingExpandedPlayer && isPlayerAvailable()
-                        && player.videoPlayerSelected() && activity instanceof MainActivity
-                        && !MiniPlayerDismissal.isDismissed()
-                        && !((MainActivity) activity).isMiniPlayerActive()) {
-                    ((MainActivity) activity).enterMiniPlayer();
-                    return;
-                }
-
                 updateBottomSheetState(newState);
 
                 switch (newState) {

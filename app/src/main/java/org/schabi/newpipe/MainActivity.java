@@ -523,12 +523,19 @@ public class MainActivity extends AppCompatActivity {
                 // Navigation/layout passes can report COLLAPSED or DRAGGING even though the
                 // user did not dismiss the mini player. Only the overlay tap/close button may
                 // leave mini mode, so never exit it from this callback.
-                if (newState == BottomSheetBehavior.STATE_COLLAPSED
-                        && !MiniPlayerDismissal.isDismissed()
-                        && MiniPlayerLayoutPolicy.shouldUseFloatingMiniPlayer(
-                        PlayerHolder.getInstance().getType(),
-                        PlayerHolder.getInstance().isPlayerOpen())) {
-                    enterMiniPlayer();
+                if (newState == BottomSheetBehavior.STATE_COLLAPSED) {
+                    // Let the detail fragment finish its collapsed-state layout first. Resizing
+                    // resizing its SurfaceView inside this callback can leave the mini frame blank.
+                    bottomSheet.post(() -> {
+                        if (BottomSheetBehavior.from(bottomSheet).getState()
+                                == BottomSheetBehavior.STATE_COLLAPSED) {
+                            floatMainVideoPlayerIfAvailable();
+                        }
+                        if (!miniMode) {
+                            applyPlayerSheetChrome(
+                                    BottomSheetBehavior.from(bottomSheet).getState());
+                        }
+                    });
                 } else if (!miniMode) {
                     applyPlayerSheetChrome(newState);
                 }
@@ -677,6 +684,12 @@ public class MainActivity extends AppCompatActivity {
         holder.post(this::placeMiniPlayer);
         overlay.setVisibility(View.VISIBLE);
         keepMiniPlayerOverlayOnTop();
+        root.post(() -> {
+            if (miniMode) {
+                keepMiniPlayerOverlayOnTop();
+                placeMiniPlayer();
+            }
+        });
         updateMiniPlayPauseIcon();
     }
 
