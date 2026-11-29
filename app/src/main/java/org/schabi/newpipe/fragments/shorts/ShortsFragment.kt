@@ -21,7 +21,6 @@ import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
 import io.reactivex.rxjava3.disposables.CompositeDisposable
 import io.reactivex.rxjava3.disposables.Disposable
 import io.reactivex.rxjava3.schedulers.Schedulers
-import java.util.concurrent.ConcurrentHashMap
 import org.schabi.newpipe.R
 import org.schabi.newpipe.databinding.FragmentShortsBinding
 import org.schabi.newpipe.extractor.InfoItem
@@ -34,6 +33,7 @@ import org.schabi.newpipe.extractor.stream.StreamType
 import org.schabi.newpipe.player.helper.PlayerDataSource
 import org.schabi.newpipe.util.ExtractorHelper
 import org.schabi.newpipe.util.NavigationHelper
+import org.schabi.newpipe.util.ServiceHelper
 
 /**
  * Instagram-Reels-like vertical feed: swipe up/down to move between short videos, each one
@@ -55,7 +55,6 @@ class ShortsFragment : Fragment() {
     private var isLoadingMore = false
     private var endReached = false
     private val seenUrls = HashSet<String>()
-    private val preloadingUrls = ConcurrentHashMap.newKeySet<String>()
 
     private var currentPosition = NO_POSITION
     private var loadedPosition = NO_POSITION
@@ -114,7 +113,7 @@ class ShortsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val b = binding ?: return
-        serviceId = ServiceList.YouTube.serviceId
+        serviceId = ServiceHelper.getSelectedServiceId(requireContext())
 
         createPlayer()
 
@@ -200,7 +199,7 @@ class ShortsFragment : Fragment() {
     private fun addItems(items: List<InfoItem>) {
         val shorts = items.filterIsInstance<StreamInfoItem>().filter {
             it.streamType == StreamType.VIDEO_STREAM &&
-                it.isShortFormContent &&
+                it.duration in 1..MAX_SHORT_DURATION_SECONDS &&
                 seenUrls.add(it.url)
         }
         adapter.addAll(shorts)
@@ -228,17 +227,13 @@ class ShortsFragment : Fragment() {
         }
         findHolder(position)?.let { bindPlayerTo(it) }
 
-        // Resolve upcoming streams in the background so swiping can start playback sooner.
-        for (offset in 1..STREAM_INFO_PREFETCH_COUNT) {
-            val next = adapter.itemAt(position + offset) ?: continue
-            if (preloadingUrls.add(next.url)) {
-                disposables.add(
-                    ExtractorHelper.getStreamInfo(serviceId, next.url, false)
-                        .subscribeOn(Schedulers.io())
-                        .doFinally { preloadingUrls.remove(next.url) }
-                        .subscribe({}, {})
-                )
-            }
+        // Warm up the stream info of the next Short and fetch more once we get close to the end
+        adapter.itemAt(position + 1)?.let { next ->
+            disposables.add(
+                ExtractorHelper.getStreamInfo(serviceId, next.url, false)
+                    .subscribeOn(Schedulers.io())
+                    .subscribe({}, {})
+            )
         }
         if (position >= adapter.itemCount - PREFETCH_DISTANCE) {
             loadMore()
@@ -469,9 +464,9 @@ class ShortsFragment : Fragment() {
     private companion object {
         const val QUERY = "#shorts"
         val FILTERS = listOf("videos")
+        const val MAX_SHORT_DURATION_SECONDS = 180L
         const val MAX_MERGED_HEIGHT = 1080
         const val PREFETCH_DISTANCE = 3
-        const val STREAM_INFO_PREFETCH_COUNT = 3
         const val PROGRESS_INTERVAL_MS = 200L
         const val NO_POSITION = -1
     }
