@@ -1649,6 +1649,7 @@ public final class VideoDetailFragment
         binding.detailContentRootLayout.setVisibility(visibility);
         binding.viewPager.setVisibility(visibility);
         binding.tabLayout.setVisibility(visibility);
+        binding.overlayLayout.setVisibility(visibility);
         final View root = binding.getRoot();
         if (mini) {
             if (miniSavedBackground == null) {

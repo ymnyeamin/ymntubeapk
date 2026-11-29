@@ -104,6 +104,7 @@ import java.util.Objects;
 
 public class MainActivity extends AppCompatActivity {
     private static final String TAG = "MainActivity";
+    private static final long MINI_PLAY_BUTTON_HIDE_DELAY_MS = 2_000;
     @SuppressWarnings("ConstantConditions")
     public static final boolean DEBUG = !BuildConfig.BUILD_TYPE.equals("release");
 
@@ -506,6 +507,11 @@ public class MainActivity extends AppCompatActivity {
     private float miniTy;
     private int miniVisualW;
     private int miniVisualH;
+    private final Runnable hideMiniPlayButton = () -> {
+        if (miniMode) {
+            findViewById(R.id.floating_mini_play).setVisibility(View.GONE);
+        }
+    };
 
     private void setupPlayerSheetChrome() {
         final View playerHolder = Objects.requireNonNull(findViewById(R.id.fragment_player_holder));
@@ -750,6 +756,9 @@ public class MainActivity extends AppCompatActivity {
         final android.widget.ImageButton play = findViewById(R.id.floating_mini_play);
         play.setImageResource(detail != null && detail.isMiniPlaying()
                 ? R.drawable.ic_pause : R.drawable.ic_play_arrow);
+        play.removeCallbacks(hideMiniPlayButton);
+        play.setVisibility(View.VISIBLE);
+        play.postDelayed(hideMiniPlayButton, MINI_PLAY_BUTTON_HIDE_DELAY_MS);
     }
 
     private void setupMiniPlayerOverlay() {
