@@ -1030,7 +1030,7 @@ public class DownloadDialog extends DialogFragment
         final Stream selectedStream;
         Stream secondaryStream = null;
         final char kind;
-        int threads = DOWNLOAD_THREADS;
+        final int threads = DOWNLOAD_THREADS;
         final String[] urls;
         final List<MissionRecoveryInfo> recoveryInfo;
         String psName = null;
