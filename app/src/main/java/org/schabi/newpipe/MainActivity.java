@@ -70,7 +70,6 @@ import org.schabi.newpipe.fragments.MainFragment;
 import org.schabi.newpipe.fragments.detail.VideoDetailFragment;
 import org.schabi.newpipe.fragments.list.comments.CommentRepliesFragment;
 import org.schabi.newpipe.fragments.list.search.SearchFragment;
-import org.schabi.newpipe.fragments.shorts.ShortsFragment;
 import org.schabi.newpipe.local.feed.notifications.NotificationWorker;
 import org.schabi.newpipe.local.history.StatisticsPlaylistFragment;
 import org.schabi.newpipe.player.Player;
@@ -317,9 +316,6 @@ public class MainActivity extends AppCompatActivity {
                     || itemId == R.id.main_navigation_history) {
                 navigateToMainDestination(itemId);
                 return true;
-            } else if (itemId == R.id.main_navigation_shorts) {
-                navigateToMainDestination(itemId);
-                return true;
             } else if (itemId == R.id.main_navigation_downloads) {
                 floatMainVideoPlayerIfAvailable();
                 return openDownloadsPage();
@@ -342,10 +338,6 @@ public class MainActivity extends AppCompatActivity {
         if (destination == R.id.main_navigation_history) {
             NavigationHelper.gotoMainFragment(fragmentManager);
             NavigationHelper.openStatisticFragment(fragmentManager);
-            setMainNavigationSelection(destination);
-        } else if (destination == R.id.main_navigation_shorts) {
-            NavigationHelper.openShortsFragment(fragmentManager,
-                    ServiceHelper.getSelectedServiceId(this));
             setMainNavigationSelection(destination);
         } else {
             NavigationHelper.gotoMainFragment(fragmentManager);
@@ -370,8 +362,6 @@ public class MainActivity extends AppCompatActivity {
             setMainNavigationSelection(R.id.main_navigation_home);
         } else if (fragment instanceof StatisticsPlaylistFragment) {
             setMainNavigationSelection(R.id.main_navigation_history);
-        } else if (fragment instanceof ShortsFragment) {
-            setMainNavigationSelection(R.id.main_navigation_shorts);
         } else if (fragment instanceof MissionsFragment) {
             setMainNavigationSelection(R.id.main_navigation_downloads);
         }
@@ -440,8 +430,15 @@ public class MainActivity extends AppCompatActivity {
         }
         final Fragment fragment = getSupportFragmentManager()
                 .findFragmentById(R.id.fragment_holder);
+        final boolean isMainFragment = fragment instanceof MainFragment;
+        final boolean isSearchFragment = fragment instanceof SearchFragment
+                && !((SearchFragment) fragment).isShortsPage();
         toolbarLayoutBinding.toolbarBrandLogo.setVisibility(
-                fragment instanceof MainFragment ? View.VISIBLE : View.GONE);
+                isMainFragment ? View.VISIBLE : View.GONE);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayShowTitleEnabled(
+                    !isMainFragment && !isSearchFragment);
+        }
     }
 
     private void setMainNavigationSelection(final int itemId) {
@@ -1118,7 +1115,8 @@ public class MainActivity extends AppCompatActivity {
         getMenuInflater().inflate(fragment instanceof MissionsFragment
                 ? R.menu.download_menu : R.menu.menu_main_fragment, menu);
 
-        if (!(fragment instanceof SearchFragment)) {
+        if (!(fragment instanceof SearchFragment)
+                || ((SearchFragment) fragment).isShortsPage()) {
             toolbarLayoutBinding.toolbarSearchContainer.getRoot().setVisibility(View.GONE);
         }
         updateToolbarBrandLogoVisibility();

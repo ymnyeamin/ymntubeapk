@@ -298,6 +298,12 @@ public class RouterActivity extends AppCompatActivity {
     }
 
     protected void onSuccess() {
+        if (Intent.ACTION_SEND.equals(getIntent().getAction())
+                && currentLinkType == LinkType.STREAM) {
+            handleChoice(getString(R.string.download_key));
+            return;
+        }
+
         final SharedPreferences preferences = PreferenceManager
                 .getDefaultSharedPreferences(this);
 

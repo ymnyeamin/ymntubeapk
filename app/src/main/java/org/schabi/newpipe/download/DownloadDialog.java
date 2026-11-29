@@ -16,12 +16,11 @@ import android.os.IBinder;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.LayoutInflater;
-import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.AdapterView;
 import android.widget.RadioGroup;
-import android.widget.SeekBar;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResult;
@@ -67,7 +66,6 @@ import org.schabi.newpipe.util.FilenameUtils;
 import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.PermissionHelper;
 import org.schabi.newpipe.util.SecondaryStreamHelper;
-import org.schabi.newpipe.util.SimpleOnSeekBarChangeListener;
 import org.schabi.newpipe.util.StreamItemAdapter;
 import org.schabi.newpipe.util.StreamItemAdapter.StreamInfoWrapper;
 import org.schabi.newpipe.util.ThemeHelper;
@@ -93,6 +91,7 @@ public class DownloadDialog extends DialogFragment
         implements RadioGroup.OnCheckedChangeListener, AdapterView.OnItemSelectedListener {
     private static final String TAG = "DialogFragment";
     private static final boolean DEBUG = MainActivity.DEBUG;
+    private static final int DOWNLOAD_THREADS = 3;
 
     @State
     StreamInfo currentInfo;
@@ -114,9 +113,9 @@ public class DownloadDialog extends DialogFragment
     private StoredDirectoryHelper mainStorageAudio = null;
     private StoredDirectoryHelper mainStorageVideo = null;
     private DownloadManager downloadManager = null;
-    private MenuItem okButton = null;
     private Context context = null;
     private boolean askForSavePath;
+    private boolean downloadServiceReady;
 
     private AudioTrackAdapter audioTrackAdapter;
     private StreamItemAdapter<AudioStream, Stream> audioStreamsAdapter;
@@ -233,7 +232,10 @@ public class DownloadDialog extends DialogFragment
                 downloadManager = mgr.getDownloadManager();
                 askForSavePath = mgr.askForSavePath();
 
-                okButton.setEnabled(true);
+                downloadServiceReady = true;
+                if (dialogBinding != null) {
+                    dialogBinding.downloadButton.setEnabled(true);
+                }
 
                 context.unbindService(this);
             }
@@ -291,6 +293,20 @@ public class DownloadDialog extends DialogFragment
     }
 
     @Override
+    public void onStart() {
+        super.onStart();
+        final Window window = getDialog() == null ? null : getDialog().getWindow();
+        if (window != null) {
+            final float density = getResources().getDisplayMetrics().density;
+            final int screenWidth = getResources().getDisplayMetrics().widthPixels;
+            final int screenHeight = getResources().getDisplayMetrics().heightPixels;
+            final int width = Math.min(screenWidth - (int) (32 * density),
+                    (int) (560 * density));
+            window.setLayout(Math.max(1, width), (int) (screenHeight * 0.9f));
+        }
+    }
+
+    @Override
     public void onViewCreated(@NonNull final View view,
                               @Nullable final Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
@@ -320,22 +336,10 @@ public class DownloadDialog extends DialogFragment
         initToolbar(dialogBinding.toolbarLayout.toolbar);
         setupDownloadOptions();
 
-        prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
+        dialogBinding.downloadButton.setEnabled(downloadServiceReady);
+        dialogBinding.downloadButton.setOnClickListener(v -> prepareSelectedDownload());
 
-        final int threads = prefs.getInt(getString(R.string.default_download_threads), 3);
-        dialogBinding.threadsCount.setText(String.valueOf(threads));
-        dialogBinding.threads.setProgress(threads - 1);
-        dialogBinding.threads.setOnSeekBarChangeListener(new SimpleOnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(@NonNull final SeekBar seekbar,
-                                          final int progress,
-                                          final boolean fromUser) {
-                final int newProgress = progress + 1;
-                prefs.edit().putInt(getString(R.string.default_download_threads), newProgress)
-                        .apply();
-                dialogBinding.threadsCount.setText(String.valueOf(newProgress));
-            }
-        });
+        prefs = PreferenceManager.getDefaultSharedPreferences(requireContext());
 
         fetchStreamsSize();
     }
@@ -347,20 +351,8 @@ public class DownloadDialog extends DialogFragment
 
         toolbar.setTitle(R.string.download_dialog_title);
         toolbar.setNavigationIcon(R.drawable.ic_arrow_back);
-        toolbar.inflateMenu(R.menu.dialog_url);
         toolbar.setNavigationOnClickListener(v -> dismiss());
         toolbar.setNavigationContentDescription(R.string.cancel);
-
-        okButton = toolbar.getMenu().findItem(R.id.okay);
-        okButton.setEnabled(false); // disable until the download service connection is done
-
-        toolbar.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == R.id.okay) {
-                prepareSelectedDownload();
-                return true;
-            }
-            return false;
-        });
     }
 
     @Override
@@ -563,18 +555,13 @@ public class DownloadDialog extends DialogFragment
             Log.d(TAG, "onCheckedChanged() called with: "
                     + "group = [" + group + "], checkedId = [" + checkedId + "]");
         }
-        boolean flag = true;
-
         if (checkedId == R.id.audio_button) {
             setupAudioSpinner();
         } else if (checkedId == R.id.video_button) {
             setupVideoSpinner();
         } else if (checkedId == R.id.subtitle_button) {
             setupSubtitleSpinner();
-            flag = false;
         }
-
-        dialogBinding.threads.setEnabled(flag);
     }
 
     @Override
@@ -1043,7 +1030,7 @@ public class DownloadDialog extends DialogFragment
         final Stream selectedStream;
         Stream secondaryStream = null;
         final char kind;
-        int threads = dialogBinding.threads.getProgress() + 1;
+        int threads = DOWNLOAD_THREADS;
         final String[] urls;
         final List<MissionRecoveryInfo> recoveryInfo;
         String psName = null;
@@ -1088,7 +1075,6 @@ public class DownloadDialog extends DialogFragment
                 }
             }
         } else if (checkedRadioButtonId == R.id.subtitle_button) {
-            threads = 1; // use unique thread for subtitles due small file size
             kind = 's';
             selectedStream = subtitleStreamsAdapter.getItem(selectedSubtitleIndex);
 
