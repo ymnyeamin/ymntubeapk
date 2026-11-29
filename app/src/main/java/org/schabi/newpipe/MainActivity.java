@@ -78,6 +78,7 @@ import org.schabi.newpipe.player.event.OnKeyDownListener;
 import org.schabi.newpipe.player.helper.PlayerHolder;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
 import org.schabi.newpipe.player.ui.MiniPlayerDismissal;
+import org.schabi.newpipe.player.ui.MiniPlayerLayoutPolicy;
 import org.schabi.newpipe.settings.UpdateSettingsFragment;
 import org.schabi.newpipe.settings.migration.MigrationManager;
 import org.schabi.newpipe.util.Constants;
@@ -315,8 +316,10 @@ public class MainActivity extends AppCompatActivity {
                 navigateToMainDestination(itemId);
                 return true;
             } else if (itemId == R.id.main_navigation_downloads) {
+                floatMainVideoPlayerIfAvailable();
                 return openDownloadsPage();
             } else if (itemId == R.id.main_navigation_settings) {
+                floatMainVideoPlayerIfAvailable();
                 NavigationHelper.openSettings(this);
                 return true;
             }
@@ -325,6 +328,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     public void navigateToMainDestination(final int destination) {
+        floatMainVideoPlayerIfAvailable();
         if (destination == R.id.main_navigation_downloads) {
             openDownloadsPage();
             return;
@@ -341,6 +345,15 @@ public class MainActivity extends AppCompatActivity {
         } else {
             NavigationHelper.gotoMainFragment(fragmentManager);
             setMainNavigationSelection(R.id.main_navigation_home);
+        }
+    }
+
+    private void floatMainVideoPlayerIfAvailable() {
+        if (!MiniPlayerDismissal.isDismissed()
+                && MiniPlayerLayoutPolicy.shouldUseFloatingMiniPlayer(
+                PlayerHolder.getInstance().getType(),
+                PlayerHolder.getInstance().isPlayerOpen())) {
+            enterMiniPlayer();
         }
     }
 
@@ -503,7 +516,13 @@ public class MainActivity extends AppCompatActivity {
                 // Navigation/layout passes can report COLLAPSED or DRAGGING even though the
                 // user did not dismiss the mini player. Only the overlay tap/close button may
                 // leave mini mode, so never exit it from this callback.
-                if (!miniMode) {
+                if (newState == BottomSheetBehavior.STATE_COLLAPSED
+                        && !MiniPlayerDismissal.isDismissed()
+                        && MiniPlayerLayoutPolicy.shouldUseFloatingMiniPlayer(
+                        PlayerHolder.getInstance().getType(),
+                        PlayerHolder.getInstance().isPlayerOpen())) {
+                    enterMiniPlayer();
+                } else if (!miniMode) {
                     applyPlayerSheetChrome(newState);
                 }
             }
@@ -745,6 +764,7 @@ public class MainActivity extends AppCompatActivity {
             overlay.postDelayed(this::updateMiniPlayPauseIcon, 250);
         });
         close.setOnClickListener(v -> {
+            MiniPlayerDismissal.dismiss();
             sendBroadcast(new Intent(
                     org.schabi.newpipe.player.notification.NotificationConstants.ACTION_CLOSE)
                     .setPackage(getPackageName()));
@@ -789,7 +809,7 @@ public class MainActivity extends AppCompatActivity {
                     case MotionEvent.ACTION_UP:
                         v.getParent().requestDisallowInterceptTouchEvent(false);
                         if (!dragging) {
-                            exitMiniPlayer();
+                            openFullPlayer();
                         }
                         return true;
                     case MotionEvent.ACTION_CANCEL:
@@ -803,7 +823,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void openFullPlayer() {
-        openMiniPlayerIfMissing();
+        exitMiniPlayer();
         final View playerHolder = findViewById(R.id.fragment_player_holder);
         playerHolder.setVisibility(View.VISIBLE);
         playerHolder.post(() -> BottomSheetBehavior.from(playerHolder)
@@ -995,6 +1015,7 @@ public class MainActivity extends AppCompatActivity {
         final FragmentManager fm = getSupportFragmentManager();
         final Fragment fragment = fm.findFragmentById(R.id.fragment_holder);
 
+        floatMainVideoPlayerIfAvailable();
         if (fragment instanceof CommentRepliesFragment) {
             // Expand DetailsFragment if CommentRepliesFragment was opened
             // and no other CommentRepliesFragments are on top of the back stack
@@ -1044,6 +1065,7 @@ public class MainActivity extends AppCompatActivity {
             onHomeButtonPressed();
             return true;
         } else if (item.getItemId() == R.id.action_search) {
+            floatMainVideoPlayerIfAvailable();
             try {
                 NavigationHelper.openSearchFragment(getSupportFragmentManager(),
                         ServiceHelper.getSelectedServiceId(this), "");

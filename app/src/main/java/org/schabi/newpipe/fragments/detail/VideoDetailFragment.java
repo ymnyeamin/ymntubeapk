@@ -797,9 +797,9 @@ public final class VideoDetailFragment
             return true;
         }
 
-        // While a video is playing, back turns the player into the in-app floating mini
-        // player (like YouTube); the user can drag it anywhere on the screen.
-        if (isPlayerAvailable() && player.isPlaying() && player.videoPlayerSelected()
+        // Back turns the main video player into the same floating mini player used when
+        // collapsing the player sheet; playback may be paused as well.
+        if (isPlayerAvailable() && player.videoPlayerSelected()
                 && activity instanceof MainActivity) {
             ((MainActivity) activity).enterMiniPlayer();
             return true;
@@ -2676,12 +2676,13 @@ public final class VideoDetailFragment
             @Override
             public void onStateChanged(@NonNull final View bottomSheet, final int newState) {
                 // Leaving the expanded player by dragging/collapsing must behave exactly like
-                // pressing Back: keep the playing video in the in-app floating mini player.
+                // pressing Back, including when playback is paused.
                 final boolean leavingExpandedPlayer =
                         bottomSheetState == BottomSheetBehavior.STATE_EXPANDED
                                 && newState == BottomSheetBehavior.STATE_COLLAPSED;
-                if (leavingExpandedPlayer && isPlayerAvailable() && player.isPlaying()
+                if (leavingExpandedPlayer && isPlayerAvailable()
                         && player.videoPlayerSelected() && activity instanceof MainActivity
+                        && !MiniPlayerDismissal.isDismissed()
                         && !((MainActivity) activity).isMiniPlayerActive()) {
                     ((MainActivity) activity).enterMiniPlayer();
                     return;
