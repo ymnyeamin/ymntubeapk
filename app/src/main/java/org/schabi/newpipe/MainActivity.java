@@ -842,12 +842,13 @@ public class MainActivity extends AppCompatActivity {
         });
         close.setOnClickListener(v -> {
             MiniPlayerDismissal.dismiss();
+            final View holder = mainBinding.fragmentPlayerHolder;
+            holder.setVisibility(View.INVISIBLE);
+            exitMiniPlayer();
+            BottomSheetBehavior.from(holder).setState(BottomSheetBehavior.STATE_HIDDEN);
             sendBroadcast(new Intent(
                     org.schabi.newpipe.player.notification.NotificationConstants.ACTION_CLOSE)
                     .setPackage(getPackageName()));
-            final View holder = mainBinding.fragmentPlayerHolder;
-            exitMiniPlayer();
-            BottomSheetBehavior.from(holder).setState(BottomSheetBehavior.STATE_COLLAPSED);
         });
         final int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
         overlay.setOnTouchListener(new View.OnTouchListener() {
@@ -1244,6 +1245,7 @@ public class MainActivity extends AppCompatActivity {
         if (MiniPlayerDismissal.isDismissed()) {
             return;
         }
+        mainBinding.fragmentPlayerHolder.setVisibility(View.VISIBLE);
         final Fragment fragmentPlayer = getSupportFragmentManager()
                 .findFragmentById(R.id.fragment_player_holder);
         if (fragmentPlayer == null) {

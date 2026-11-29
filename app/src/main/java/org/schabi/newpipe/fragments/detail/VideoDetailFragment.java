@@ -1556,6 +1556,8 @@ public final class VideoDetailFragment
                         bottomSheetBehavior.setState(BottomSheetBehavior.STATE_HIDDEN);
                         break;
                     case ACTION_PLAYER_STARTED:
+                        activity.findViewById(R.id.fragment_player_holder)
+                                .setVisibility(View.VISIBLE);
                         MiniPlayerDismissal.restoreForNewPlayback();
                         if (shouldCollapseMiniPlayer(playerHolder.getType(),
                                 bottomSheetBehavior.getState(), url != null)) {
