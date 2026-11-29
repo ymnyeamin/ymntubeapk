@@ -103,6 +103,8 @@ import java.util.List;
 import java.util.Objects;
 
 public class MainActivity extends AppCompatActivity {
+    private static final long MINI_PLAYER_NAVIGATION_SETTLE_DELAY_MS = 180;
+    private static final int MINI_PLAYER_BOUNDARY_GAP_DP = 8;
     private static final String TAG = "MainActivity";
     private static final long MINI_PLAY_BUTTON_HIDE_DELAY_MS = 2_000;
     @SuppressWarnings("ConstantConditions")
@@ -164,6 +166,7 @@ public class MainActivity extends AppCompatActivity {
                             // Restore z-order after its view completes the navigation transition.
                             mainBinding.getRoot()
                                     .post(MainActivity.this::keepMiniPlayerOverlayOnTop);
+                            scheduleMiniPlayerOverlayRestore();
                         }
                     }
                 }, false);
@@ -375,6 +378,7 @@ public class MainActivity extends AppCompatActivity {
         updateToolbarBrandLogoVisibility();
         invalidateOptionsMenu();
         keepMiniPlayerOverlayOnTop();
+        scheduleMiniPlayerOverlayRestore();
     }
 
     /**
@@ -419,6 +423,22 @@ public class MainActivity extends AppCompatActivity {
         overlay.bringToFront();
         toolbarLayoutBinding.getRoot().bringToFront();
         mainBinding.mainBottomNavigation.bringToFront();
+    }
+
+    private final Runnable restoreMiniPlayerOverlay = () -> {
+        if (miniMode) {
+            keepMiniPlayerOverlayOnTop();
+            placeMiniPlayer();
+        }
+    };
+
+    private void scheduleMiniPlayerOverlayRestore() {
+        if (!miniMode || mainBinding == null) {
+            return;
+        }
+        final View root = mainBinding.getRoot();
+        root.removeCallbacks(restoreMiniPlayerOverlay);
+        root.postDelayed(restoreMiniPlayerOverlay, MINI_PLAYER_NAVIGATION_SETTLE_DELAY_MS);
     }
 
     private void updateToolbarBrandLogoVisibility() {
@@ -525,7 +545,7 @@ public class MainActivity extends AppCompatActivity {
                 // leave mini mode, so never exit it from this callback.
                 if (newState == BottomSheetBehavior.STATE_COLLAPSED) {
                     // Let the detail fragment finish its collapsed-state layout first. Resizing
-                    // resizing its SurfaceView inside this callback can leave the mini frame blank.
+                    // its SurfaceView inside this callback can leave the mini frame blank.
                     bottomSheet.post(() -> {
                         if (BottomSheetBehavior.from(bottomSheet).getState()
                                 == BottomSheetBehavior.STATE_COLLAPSED) {
@@ -634,7 +654,13 @@ public class MainActivity extends AppCompatActivity {
         if (areaH <= 0) {
             areaH = screenW * 9 / 16;
         }
-        final float scale = Math.min(0.58f, dpToPx(230) / (float) screenW);
+        final int contentTop = getMiniPlayerContentTop();
+        final int navigationTop = getMiniPlayerNavigationTop();
+        final int boundaryGap = dpToPx(MINI_PLAYER_BOUNDARY_GAP_DP);
+        final int availableHeight = Math.max(1,
+                navigationTop - contentTop - 2 * boundaryGap);
+        final float scale = Math.min(Math.min(0.58f, dpToPx(230) / (float) screenW),
+                availableHeight / (float) areaH);
         miniVisualW = Math.round(screenW * scale);
         miniVisualH = Math.round(areaH * scale);
         miniMode = true;
@@ -680,6 +706,7 @@ public class MainActivity extends AppCompatActivity {
 
         miniTx = screenW - miniVisualW - dpToPx(12);
         miniTy = screenH - miniVisualH - dpToPx(56 + 12);
+        miniTy = clampMiniPlayerY(miniTy);
         placeMiniPlayer();
         holder.post(this::placeMiniPlayer);
         overlay.setVisibility(View.VISIBLE);
@@ -690,6 +717,7 @@ public class MainActivity extends AppCompatActivity {
                 placeMiniPlayer();
             }
         });
+        scheduleMiniPlayerOverlayRestore();
         updateMiniPlayPauseIcon();
     }
 
@@ -746,6 +774,7 @@ public class MainActivity extends AppCompatActivity {
     private void placeMiniPlayer() {
         final View holder = mainBinding.fragmentPlayerHolder;
         final View overlay = findViewById(R.id.floating_mini_overlay);
+        miniTy = clampMiniPlayerY(miniTy);
         // The bottom sheet behavior decides the sheet's own top/left, so move relative to it.
         final float holderTx = miniTx - holder.getLeft();
         final float holderTy = miniTy - holder.getTop();
@@ -761,6 +790,31 @@ public class MainActivity extends AppCompatActivity {
         if (overlay.getTranslationY() != miniTy) {
             overlay.setTranslationY(miniTy);
         }
+    }
+
+    private int getMiniPlayerContentTop() {
+        final View header = toolbarLayoutBinding.getRoot();
+        return header.getBottom() > 0 ? header.getBottom() : dpToPx(48);
+    }
+
+    private int getMiniPlayerNavigationTop() {
+        final View navigation = mainBinding.mainBottomNavigation;
+        if (navigation.getTop() > 0) {
+            return navigation.getTop();
+        }
+        final int screenHeight = mainBinding.getRoot().getHeight() > 0
+                ? mainBinding.getRoot().getHeight()
+                : getResources().getDisplayMetrics().heightPixels;
+        final int navigationHeight = navigation.getHeight() > 0
+                ? navigation.getHeight() : dpToPx(56);
+        return screenHeight - navigationHeight;
+    }
+
+    private float clampMiniPlayerY(final float y) {
+        final int boundaryGap = dpToPx(MINI_PLAYER_BOUNDARY_GAP_DP);
+        final float minY = getMiniPlayerContentTop() + boundaryGap;
+        final float maxY = getMiniPlayerNavigationTop() - miniVisualH - boundaryGap;
+        return Math.max(minY, Math.min(y, Math.max(minY, maxY)));
     }
 
     private void updateMiniPlayPauseIcon() {
@@ -824,8 +878,7 @@ public class MainActivity extends AppCompatActivity {
                             final View root = mainBinding.getRoot();
                             miniTx = Math.max(0, Math.min(startTx + dx,
                                     root.getWidth() - miniVisualW));
-                            miniTy = Math.max(0, Math.min(startTy + dy,
-                                    root.getHeight() - miniVisualH));
+                            miniTy = clampMiniPlayerY(startTy + dy);
                             placeMiniPlayer();
                         }
                         return true;
